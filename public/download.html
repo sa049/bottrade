@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TickDeck — download</title>
+<style>
+  :root {
+    --bg: #0a0b0d;
+    --surface: #111317;
+    --border: #23272f;
+    --text: #e8eaee;
+    --muted: #9aa3b0;
+    --accent: #f0a53a;
+    --accent-ink: #1a1206;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 40px 20px;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 var(--sans);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  main {
+    width: 100%;
+    max-width: 560px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 24px 24px;
+  }
+  h1 {
+    margin: 0 0 6px;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    margin: 0 0 22px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 15px 18px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: 600 16px/1.2 var(--sans);
+    text-align: center;
+    text-decoration: none;
+  }
+  .btn:hover, .btn:focus-visible { background: #ffbe55; }
+  .btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  .meta {
+    margin: 12px 0 24px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+  h2 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  pre {
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font: 13px/1.6 var(--mono);
+    color: var(--text);
+    overflow-x: auto;
+    white-space: pre;
+  }
+  p.note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  code { font-family: var(--mono); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TickDeck download</h1>
+  <p class="sub">The trading desk as one archive — dashboard, CLI, engine and tests. No dependencies.</p>
+
+  <a class="btn" href="/tickdeck.apk" download="tickdeck.apk" target="_blank" rel="noopener">Download TickDeck APK · 25 KB</a>
+  <p class="meta">Android 7.0+ · opens the desk that the phone is serving · sideload it once, then tap the TD icon</p>
+
+  <a class="btn" href="/tickdeck.zip" download="tickdeck.zip" target="_blank" rel="noopener">Download tickdeck.zip · 213 KB</a>
+  <p class="meta">122 files · Node 22.5+ required · no <code>npm install</code> needed</p>
+
+  <a class="btn" href="/tickdeck-termux.tar.gz" download="tickdeck-termux.tar.gz" target="_blank" rel="noopener">Download tickdeck-termux.tar.gz · 160 KB</a>
+  <p class="meta">Same build as a tarball — <code>tar</code> is preinstalled in Termux, <code>unzip</code> is not. If a tap does nothing, long-press the button and choose “Download link”.</p>
+
+  <h2>Install the APK</h2>
+  <pre># download tickdeck.apk, tap it, allow "install unknown apps" once
+# start the desk first, the app is the screen for it:
+node server.js            # in Termux, then open TickDeck</pre>
+  <p class="note">The APK is a native Android shell around the local desk: it loads http://127.0.0.1:8080, and if nothing is answering it shows a screen where you can type another address (a laptop on the same Wi-Fi, for example). It does not bundle Node — the desk process still runs in Termux.</p>
+
+  <h2>Run it on a laptop</h2>
+  <pre>mkdir tickdeck &amp;&amp; cd tickdeck
+unzip ../tickdeck.zip
+npm start</pre>
+
+  <h2>Run it in Termux</h2>
+  <pre>pkg install -y nodejs tar
+mkdir -p ~/tickdeck &amp;&amp; cd ~/tickdeck
+tar -xzf ~/storage/downloads/tickdeck-termux.tar.gz
+node server.js</pre>
+
+  <p class="note">Then open http://127.0.0.1:8080 in the browser. Paper trading with a $10,000 balance is the default; add venue keys in the dashboard's Keys &amp; settings panel for live fills.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,20 @@
+[Unit]
+Description=TickDeck trading desk (headless API + bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tickdeck
+WorkingDirectory=/opt/tickdeck
+# Replace with a long random token (node cli.js remote prints one).
+Environment=TICKDECK_TOKEN=change-me
+Environment=PORT=8080
+ExecStart=/usr/bin/node server.js --headless
+Restart=on-failure
+RestartSec=5
+# Keep the paper database on disk across restarts.
+Environment=TICKDECK_DB=/var/lib/tickdeck/tickdeck.db
+
+[Install]
+WantedBy=multi-user.target

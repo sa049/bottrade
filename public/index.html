@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0a0b0d" />
+<title>TickDeck — trading desk for Termux</title>
+<meta name="description" content="A self-hosted trading desk: live candles, an EA paper bot and a trade log, all on your phone." />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 28 28" aria-hidden="true">
+        <rect x="3" y="12" width="3" height="10" rx="1.5" fill="currentColor" opacity=".45"/>
+        <path d="M4.5 8v4M4.5 22v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".45"/>
+        <rect x="12.5" y="6" width="3" height="12" rx="1.5" fill="currentColor"/>
+        <path d="M14 2v4M14 18v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        <rect x="22" y="9" width="3" height="8" rx="1.5" fill="currentColor" opacity=".7"/>
+        <path d="M23.5 5v4M23.5 17v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+      </svg>
+      <div class="brand-text">
+        <span class="brand-name">TickDeck</span>
+        <span class="brand-sub">trading desk · termux</span>
+      </div>
+    </div>
+
+    <div class="market-controls">
+      <label class="select-field">
+        <span class="field-label">Market</span>
+        <select id="symbol-select" aria-label="Market"></select>
+      </label>
+      <div class="segmented" id="timeframes" role="group" aria-label="Timeframe"></div>
+    </div>
+
+    <div class="status-cluster">
+      <span class="pill pill-feed" id="feed-badge" title="Market data source">SIM</span>
+      <div class="mode-switch" id="top-mode" role="group" aria-label="Trading mode">
+        <button type="button" data-mode="paper" class="is-active" title="Paper money on this desk">Paper</button>
+        <button type="button" data-mode="live" title="Real orders on the selected exchange">Live</button>
+      </div>
+      <span class="clock" id="market-clock" title="Market time">--:--:--</span>
+      <a class="pill pill-download" id="zip-download" href="/tickdeck.zip" download="tickdeck.zip" target="_blank" rel="noopener" title="Download the whole desk as a zip file">ZIP</a>
+      <a class="pill pill-download" id="tar-download" href="/tickdeck-termux.tar.gz" download="tickdeck-termux.tar.gz" target="_blank" rel="noopener" title="Download the desk as a tarball for Termux">Termux</a>
+      <a class="pill pill-download" id="apk-download" href="/tickdeck.apk" download="tickdeck.apk" target="_blank" rel="noopener" title="Download the TickDeck Android app">APK</a>
+      <span class="live-dot" id="link-dot" title="Stream status" aria-label="Stream connected"></span>
+    </div>
+  </header>
+
+  <section class="panel profiles-panel" aria-labelledby="profiles-heading">
+    <div class="panel-head">
+      <h3 id="profiles-heading">Exchange profiles</h3>
+      <div class="panel-tools">
+        <span class="pill pill-quiet" id="profiles-updated">—</span>
+        <button class="btn btn-sm btn-ghost" id="btn-profiles-refresh" type="button">Refresh balances</button>
+      </div>
+    </div>
+    <div class="profiles-total">
+      <div class="total-cell">
+        <span class="field-label">Total balance · all exchanges</span>
+        <strong id="profiles-total-balance">—</strong>
+      </div>
+      <div class="total-cell">
+        <span class="field-label">Today</span>
+        <strong id="profiles-total-day">—</strong>
+      </div>
+      <div class="total-cell">
+        <span class="field-label">Last 7 days</span>
+        <strong id="profiles-total-week">—</strong>
+      </div>
+      <div class="total-cell">
+        <span class="field-label">Accounts</span>
+        <strong id="profiles-accounts">—</strong>
+      </div>
+    </div>
+    <div class="profile-grid" id="profile-grid">
+      <p class="empty-inline" id="profiles-empty">Loading exchange balances…</p>
+    </div>
+    <p class="hint" id="profiles-note">Balances are read from each exchange with its own keys; a venue without keys lists what it still needs instead of failing.</p>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <main class="grid" id="grid">
+    <section class="panel chart-panel" aria-labelledby="chart-heading">
+      <div class="chart-head">
+        <div class="quote">
+          <h2 class="quote-symbol" id="chart-heading">EURUSD<span class="quote-market" id="chart-market">FOREX</span></h2>
+          <div class="quote-line">
+            <span class="quote-price num" id="chart-price">—</span>
+            <span class="quote-change num" id="chart-change">—</span>
+          </div>
+          <div class="ohlc num" id="chart-ohlc"></div>
+        </div>
+        <button class="btn btn-ghost" id="btn-backtest">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13V3M2 13h12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M5 10l3-4 3 2 3-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Backtest
+        </button>
+      </div>
+      <div class="chart-wrap" id="chart-wrap">
+        <canvas id="chart" aria-label="Price chart"></canvas>
+        <div class="chart-tip" id="chart-tip" hidden></div>
+        <div class="skeleton" id="chart-skeleton" aria-hidden="true"></div>
+      </div>
+      <div class="chart-foot">
+        <span id="chart-range">—</span>
+        <span id="chart-source">built-in simulator</span>
+      </div>
+    </section>
+
+    <section class="panel autotrade-panel" aria-labelledby="autotrade-heading">
+      <div class="panel-head">
+        <h3 id="autotrade-heading">Auto-trade</h3>
+        <span class="pill" id="auto-state">off</span>
+      </div>
+      <label class="switch-row">
+        <input type="checkbox" id="auto-enabled" role="switch" />
+        <span>Execute every idea the prediction likes</span>
+      </label>
+      <div class="auto-row">
+        <label class="field">
+          <span class="field-label">Minimum prediction</span>
+          <div class="input-suffix">
+            <input id="auto-min" type="number" min="50" max="99" step="1" value="70" inputmode="numeric" aria-label="Minimum prediction percent" />
+            <span>%</span>
+          </div>
+        </label>
+        <div class="auto-balance">
+          <span class="field-label">Balance</span>
+          <span class="auto-equity num" id="auto-balance">—</span>
+          <span class="auto-note" id="auto-note">Start the EA to trade</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel futures-panel" aria-labelledby="futures-heading">
+      <div class="panel-head">
+        <h3 id="futures-heading">Auto Trade</h3>
+        <div class="panel-tools">
+          <span class="pill pill-quiet" id="futures-tf">5m</span>
+          <button class="btn btn-sm btn-ghost" id="btn-scan">Scan markets</button>
+          <button class="btn btn-sm btn-primary" id="btn-submit-signals" disabled>Submit all signals</button>
+        </div>
+      </div>
+      <label class="field universe-field">
+        <span class="field-label">Markets to scan</span>
+        <select id="universe-select" aria-label="Markets to scan">
+          <option value="all" selected>All markets</option>
+          <option value="crypto">Crypto</option>
+          <option value="stock">Shares</option>
+          <option value="forex">Forex &amp; gold</option>
+        </select>
+      </label>
+      <div class="apply-bar" id="apply-bar" hidden>
+        <span class="apply-summary" id="apply-summary">Pick a scan result below</span>
+        <button class="btn btn-sm btn-primary" id="btn-apply-scan" type="button">Apply scan results</button>
+        <button class="btn btn-sm btn-ghost" id="btn-apply-clear" type="button">Clear</button>
+      </div>
+      <div class="idea-list" id="idea-list"></div>
+      <p class="empty-inline" id="futures-empty">Scan crypto, forex, gold and shares for a long or short with entry, stop, target and leverage, built from the candles on this desk.</p>
+      <div class="lessons" id="idea-lessons" hidden>
+        <h4>What your stored trades say</h4>
+        <p class="lesson-advice" id="lesson-advice"></p>
+        <ul class="lesson-list" id="lesson-list"></ul>
+      </div>
+      <p class="submit-report" id="submit-report" hidden></p>
+      <p class="hint" id="futures-note">Crypto, forex, gold and shares · not financial advice.</p>
+    </section>
+
+    <div class="signals-row">
+      <section class="panel gate-panel" aria-labelledby="gate-heading">
+        <div class="panel-head">
+          <h3 id="gate-heading">Confidence gate</h3>
+          <div class="panel-tools">
+            <span class="pill pill-quiet" id="gate-stats">—</span>
+            <button class="btn btn-sm btn-ghost" id="btn-gate-run">Scan now</button>
+          </div>
+        </div>
+        <p class="hint">While the EA runs, a scan each minute executes every idea at or above the threshold; the rest are logged with their reason.</p>
+        <div class="params-grid gate-grid">
+          <label class="field">
+            <span class="field-label">Threshold</span>
+            <div class="input-suffix">
+              <input id="gate-threshold" type="number" min="50" max="99" step="1" value="70" inputmode="numeric" />
+              <span>%</span>
+            </div>
+          </label>
+          <label class="field">
+            <span class="field-label">Signals per scan</span>
+            <select id="gate-cap">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3" selected>3</option>
+              <option value="5">5</option>
+            </select>
+          </label>
+        </div>
+        <label class="check-field">
+          <input type="checkbox" id="gate-enabled" checked />
+          <span>Run automatically while the EA trades</span>
+        </label>
+        <ol class="gate-log" id="gate-log"></ol>
+        <p class="empty-inline" id="gate-empty">No gate decisions yet — start the EA and every scan lands here.</p>
+      </section>
+
+      <section class="panel target-panel" aria-labelledby="target-heading">
+        <div class="panel-head">
+          <h3 id="target-heading">Daily target</h3>
+          <span class="pill pill-quiet" id="target-verdict">—</span>
+        </div>
+        <div class="target-headline">
+          <strong class="num" id="target-progress">—</strong>
+          <span class="hint" id="target-detail">—</span>
+        </div>
+        <div class="target-bar" role="progressbar" aria-labelledby="target-heading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="target-bar"><span id="target-fill"></span></div>
+        <div class="params-grid">
+          <label class="field">
+            <span class="field-label">Aim per day</span>
+            <div class="input-suffix">
+              <input id="target-pct" type="number" min="1" max="100" step="1" value="75" inputmode="numeric" />
+              <span>%</span>
+            </div>
+          </label>
+          <label class="field">
+            <span class="field-label">Once reached</span>
+            <select id="target-stop">
+              <option value="stop">Stop opening trades</option>
+              <option value="keep">Keep trading</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="target-verdict-text"></p>
+        <dl class="stat-grid target-stats">
+          <div><dt>Today's win rate</dt><dd class="num" id="target-winrate">—</dd></div>
+          <div><dt>Needed win rate</dt><dd class="num" id="target-needed">—</dd></div>
+          <div><dt>Trades left today</dt><dd class="num" id="target-trades">—</dd></div>
+          <div><dt>Hours left (UTC)</dt><dd class="num" id="target-hours">—</dd></div>
+        </dl>
+      </section>
+    </div>
+
+    <section class="panel platforms-panel" aria-labelledby="platforms-heading">
+      <div class="panel-head">
+        <h3 id="platforms-heading">Platforms</h3>
+        <span class="pill pill-quiet" id="platforms-summary">—</span>
+      </div>
+      <div class="platform-list" id="platform-list"></div>
+      <p class="hint" id="platforms-note">A venue without keys fills on paper and says why. Set its keys in <b>Keys &amp; settings</b> just below.</p>
+    </section>
+
+    <section class="panel settings-panel" aria-labelledby="settings-heading">
+      <div class="panel-head">
+        <h3 id="settings-heading">Keys &amp; settings</h3>
+        <span class="pill pill-quiet" id="settings-summary">—</span>
+      </div>
+      <div class="quick-key">
+        <span class="field-label">Binance testnet keys</span>
+        <div class="quick-row">
+          <input id="binance-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="API key" aria-label="Binance API key" />
+          <input id="binance-api-secret" type="password" autocomplete="off" spellcheck="false" placeholder="API secret" aria-label="Binance API secret" />
+          <button class="btn btn-sm btn-primary" type="button" id="btn-save-binance">Save</button>
+        </div>
+        <span class="pill pill-quiet" id="binance-key-state">not set</span>
+      </div>
+      <div class="adv-keys">
+        <span class="field-label">Other venue keys</span>
+        <form class="key-form" id="key-form" autocomplete="off">
+          <label class="field">
+            <span class="field-label">Key</span>
+            <select id="key-name" aria-label="Key to set"></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Value</span>
+            <input id="key-value" type="password" autocomplete="new-password" spellcheck="false" placeholder="paste the key" aria-label="Key value" />
+          </label>
+          <button class="btn btn-sm btn-primary" type="submit" id="btn-save-key">Save key</button>
+        </form>
+        <ul class="key-list" id="key-list"></ul>
+      </div>
+      <div class="field-row" id="venue-defaults">
+        <label class="field"><span class="field-label">Crypto venue</span><select data-venue="crypto" aria-label="Default crypto venue"></select></label>
+        <label class="field"><span class="field-label">Forex venue</span><select data-venue="forex" aria-label="Default forex venue"></select></label>
+        <label class="field"><span class="field-label">Share venue</span><select data-venue="stock" aria-label="Default share venue"></select></label>
+      </div>
+      <p class="hint">Saved keys live in the desk database, apply without a restart and are only ever shown masked. A saved key overrides the same name in <code>.env</code>; clearing it falls back to the environment.</p>
+    </section>
+
+    <section class="panel news-panel" aria-labelledby="news-heading">
+      <div class="panel-head">
+        <h3 id="news-heading">Daily news</h3>
+        <div class="panel-tools">
+          <span class="pill pill-quiet" id="news-day">—</span>
+          <button class="btn btn-sm btn-ghost" id="btn-news-refresh">Refresh</button>
+        </div>
+      </div>
+      <p class="news-summary" id="news-summary">A briefing is written once per UTC day from this desk's own candles and trades.</p>
+      <div class="news-items" id="news-items"></div>
+      <div class="news-history" id="news-history"></div>
+    </section>
+
+    <aside class="rail">
+      <section class="panel ea-panel" aria-labelledby="ea-heading">
+        <div class="panel-head">
+          <h3 id="ea-heading">Expert advisor</h3>
+          <span class="pill pill-state" id="bot-state">IDLE</span>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Strategy</span>
+          <select id="strategy-select"></select>
+        </label>
+        <p class="hint" id="strategy-hint"></p>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Risk per trade</span>
+            <div class="input-suffix">
+              <input id="risk-input" type="number" min="0.1" max="10" step="0.1" value="1" inputmode="decimal" />
+              <span>%</span>
+            </div>
+          </label>
+          <div class="field">
+            <span class="field-label">Execution</span>
+            <div class="segmented segmented-sm" id="mode-toggle" role="group" aria-label="Execution mode">
+              <button type="button" data-mode="paper" class="is-active">Paper</button>
+              <button type="button" data-mode="testnet">Testnet</button>
+              <button type="button" data-mode="live">Live</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="field" id="venue-field" hidden>
+          <span class="field-label">Venue</span>
+          <select id="venue-select" aria-label="Execution venue"></select>
+          <span class="hint" id="venue-hint"></span>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Leverage</span>
+            <select id="leverage-select" aria-label="Leverage">
+              <option value="1">1× · cash</option>
+              <option value="2" selected>2×</option>
+              <option value="3">3×</option>
+              <option value="5">5× · max</option>
+            </select>
+          </label>
+          <label class="check-field">
+            <input type="checkbox" id="auto-resume" checked />
+            <span>Resume trading after a restart</span>
+          </label>
+        </div>
+
+        <details class="params" id="risk-controls">
+          <summary>Risk controls</summary>
+          <div class="params-grid">
+            <label class="field">
+              <span class="field-label">Max positions</span>
+              <select id="max-positions">
+                <option value="1" selected>1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Daily loss stop</span>
+              <div class="input-suffix">
+                <input id="daily-loss" type="number" min="0" max="20" step="0.5" value="3" inputmode="decimal" />
+                <span>%</span>
+              </div>
+            </label>
+            <label class="field">
+              <span class="field-label">Break-even</span>
+              <select id="break-even">
+                <option value="1" selected>On · 1 ATR</option>
+                <option value="0">Off</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Trailing stop</span>
+              <select id="trailing">
+                <option value="1" selected>On · 1.2 ATR</option>
+                <option value="0">Off</option>
+              </select>
+            </label>
+          </div>
+          <label class="check-field">
+            <input type="checkbox" id="session-filter" />
+            <span>UTC session only</span>
+          </label>
+          <div class="field-row" id="session-hours" hidden>
+            <label class="field">
+              <span class="field-label">From (UTC)</span>
+              <select id="session-start"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">To (UTC)</span>
+              <select id="session-end"></select>
+            </label>
+          </div>
+          <p class="hint" id="risk-hint"></p>
+        </details>
+
+        <div class="alert alert-warn" id="halt-banner" hidden>
+          <span id="halt-text"></span>
+          <button class="btn btn-sm btn-danger-ghost" id="btn-clear-halt">Trade anyway</button>
+        </div>
+
+        <details class="params">
+          <summary>Parameters</summary>
+          <div class="params-grid" id="params-grid"></div>
+        </details>
+
+        <div class="speed-row">
+          <span class="field-label">Speed</span>
+          <div class="segmented segmented-sm" id="speed-toggle" role="group" aria-label="Simulation speed">
+            <button type="button" data-speed="1">1×</button>
+            <button type="button" data-speed="10" class="is-active">10×</button>
+            <button type="button" data-speed="60">60×</button>
+            <button type="button" data-speed="240">240×</button>
+          </div>
+        </div>
+
+        <div class="bot-actions">
+          <button class="btn btn-primary" id="btn-start">Start bot</button>
+          <button class="btn btn-ghost" id="btn-pause" hidden>Pause</button>
+          <button class="btn btn-danger-ghost" id="btn-stop" hidden>Stop</button>
+        </div>
+        <button class="btn btn-ghost btn-sm btn-wide" id="btn-resume-last" hidden>Resume last run</button>
+        <p class="hint hint-note" id="run-note" hidden></p>
+      </section>
+
+      <section class="panel account-panel" aria-labelledby="account-heading">
+        <div class="panel-head">
+          <h3 id="account-heading">Account</h3>
+          <span class="pill pill-quiet" id="account-mode">paper</span>
+        </div>
+        <div class="equity-block">
+          <span class="equity-label">Equity</span>
+          <strong class="equity-value num" id="account-equity">—</strong>
+          <span class="equity-delta num" id="account-delta">—</span>
+        </div>
+        <dl class="stat-grid">
+          <div><dt>Balance</dt><dd class="num" id="account-balance">—</dd></div>
+          <div><dt>Open P/L</dt><dd class="num" id="account-open">—</dd></div>
+          <div><dt>Free margin</dt><dd class="num" id="account-free">—</dd></div>
+          <div><dt>Margin level</dt><dd class="num" id="account-margin">—</dd></div>
+          <div><dt>Closed trades</dt><dd class="num" id="account-trades">—</dd></div>
+          <div><dt>Win rate</dt><dd class="num" id="account-winrate">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel position-panel" aria-labelledby="position-heading">
+        <div class="panel-head">
+          <h3 id="position-heading">Open position</h3>
+          <span class="pill pill-quiet" id="position-count">0</span>
+        </div>
+        <div id="position-body" class="position-body"></div>
+      </section>
+    </aside>
+
+    <section class="panel performance-panel" aria-labelledby="perf-heading">
+      <div class="panel-head">
+        <h3 id="perf-heading">Account curve</h3>
+        <span class="hint" id="perf-range">—</span>
+      </div>
+      <div class="spark-wrap">
+        <canvas id="spark" aria-label="Equity curve"></canvas>
+        <div class="spark-empty" id="spark-empty">Equity history builds as the bot trades.</div>
+      </div>
+      <div class="perf-stats">
+        <div><span>Net P/L</span><strong class="num" id="perf-net">—</strong></div>
+        <div><span>Profit factor</span><strong class="num" id="perf-pf">—</strong></div>
+        <div><span>Avg trade</span><strong class="num" id="perf-avg">—</strong></div>
+        <div><span>Fees paid</span><strong class="num" id="perf-fees">—</strong></div>
+      </div>
+    </section>
+
+    <section class="panel trades-panel" aria-labelledby="trades-heading">
+      <div class="panel-head">
+        <h3 id="trades-heading">Trade log</h3>
+        <span class="hint" id="trades-count">0 fills</span>
+      </div>
+      <div class="trade-list" id="trade-list"></div>
+      <div class="empty" id="trades-empty">
+        <p class="empty-title">No trades yet</p>
+        <p>Start the bot and every fill lands here, with the reason the EA gave for it.</p>
+      </div>
+    </section>
+  </main>
+
+  <section class="offline" id="offline" hidden>
+    <p class="offline-kicker">Backend not reachable</p>
+    <h2>TickDeck needs its Node process</h2>
+    <p class="offline-copy">
+      This page is being served as plain files, so the bot, the candles and the trade log have no
+      process behind them. Start the desk and open it from the same machine — the dashboard and
+      the API share one port.
+    </p>
+    <pre class="offline-code"><code>node cli.js start          # or: npm start
+open http://127.0.0.1:8080</code></pre>
+    <p class="offline-note">
+      On Termux: <code>bash scripts/setup-termux.sh</code>. That path runs the server, SQLite and
+      the simulator locally on the phone.
+    </p>
+  </section>
+
+  <footer class="footer">
+    <span>TickDeck runs locally on Node — nothing leaves your phone.</span>
+    <span class="footer-links">
+      <a href="/api/bot" target="_blank" rel="noreferrer">API</a>
+      <button type="button" class="linkish" id="btn-reset">Reset account</button>
+    </span>
+  </footer>
+</div>
+
+<dialog id="bt-dialog" class="dialog" aria-labelledby="bt-heading">
+  <form method="dialog" class="dialog-head">
+    <h2 id="bt-heading">Backtest</h2>
+    <button class="btn btn-icon" value="close" aria-label="Close">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </form>
+  <div class="dialog-body">
+    <div class="bt-form">
+      <label class="field"><span class="field-label">Market</span><select id="bt-symbol"></select></label>
+      <label class="field"><span class="field-label">Timeframe</span><select id="bt-timeframe"></select></label>
+      <label class="field"><span class="field-label">Strategy</span><select id="bt-strategy"></select></label>
+      <label class="field"><span class="field-label">Bars</span>
+        <select id="bt-bars">
+          <option value="1000">1,000</option>
+          <option value="2000" selected>2,000</option>
+          <option value="5000">5,000</option>
+        </select>
+      </label>
+    </div>
+    <button class="btn btn-primary" id="btn-run-bt">Run backtest</button>
+    <button class="btn" id="btn-compare">Compare all EAs</button>
+    <button class="btn" id="btn-walkforward">Walk-forward test</button>
+    <p class="hint" id="bt-note">Runs the EA over stored candles with the same fills, spread and fees as the live paper bot. Compare pits every EA against buy&nbsp;&amp;&nbsp;hold; walk-forward re-picks parameters on past data and trades unseen folds.</p>
+
+    <div class="bt-results" id="bt-results" hidden>
+      <div class="bt-metrics" id="bt-metrics"></div>
+      <div class="spark-wrap spark-wrap-bt"><canvas id="bt-spark" aria-label="Backtest equity curve"></canvas></div>
+      <p class="hint" id="bt-summary"></p>
+    </div>
+    <div class="bt-results" id="cmp-results" hidden>
+      <div class="bt-metrics" id="cmp-table"></div>
+      <p class="hint" id="cmp-summary"></p>
+    </div>
+    <div class="bt-results" id="wf-results" hidden>
+      <div class="bt-metrics" id="wf-table"></div>
+      <p class="hint" id="wf-summary"></p>
+    </div>
+    <a class="btn btn-ghost" id="btn-export-trades" href="/api/trades.csv" download>Download trade log (CSV)</a>
+  </div>
+</dialog>
+
+<script type="module" src="/app.js?v=6"></script>
+</body>
+</html>
